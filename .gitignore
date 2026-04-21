@@ -1,0 +1,12 @@
+node_modules/
+bin/
+dist/
+.env
+.env.*
+!.env.example
+.DS_Store
+*.log
+.fec-analyst/
+data/cache/
+data/raw/
+coverage/

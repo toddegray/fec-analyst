@@ -1,0 +1,26 @@
+{
+  "name": "fec-analyst",
+  "version": "0.0.1",
+  "description": "AI political finance analyst. Paste a candidate, PAC, donor, or industry \u2014 get the brief a consultant would charge $5K for.",
+  "author": "Todd Gray",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "fec-analyst": "./bin/fec-analyst"
+  },
+  "scripts": {
+    "dev": "bun run src/cli.ts",
+    "build": "bun build --compile --outfile bin/fec-analyst src/cli.ts",
+    "test": "bun test",
+    "mcp": "bun run src/mcp/server.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.90.0",
+    "@modelcontextprotocol/sdk": "^1.0.0",
+    "zod": "^3.23.0"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5.5.0"
+  }
+}
