@@ -22,6 +22,8 @@ import { runAnomalyCli } from "./cli/anomaly.ts";
 import { runDarkmoneyCli } from "./cli/darkmoney.ts";
 import { runIndustryCli } from "./cli/industry.ts";
 import { runAskCli } from "./cli/ask.ts";
+import { runWatchCli } from "./cli/watch.ts";
+import { runRenderSite } from "./cli/render-site.ts";
 
 const USAGE = `fec-analyst \u2014 AI political intelligence analyst
 
@@ -82,6 +84,14 @@ mcp:
   mcp                                     Start the fec-analyst MCP stdio server (wires every
                                           skill into Claude Code / Desktop / Cursor).
 
+automation:
+  watch [--once] [--interval-minutes=N] [--tickers=A,B,C] [--cycle=YYYY] [--quiet]
+                                          Refresh every watchlist entity's brief, diff against the
+                                          previously stored version, and append changes to
+                                          ~/.fec-analyst/digests/YYYY-MM-DD.md.
+  render-site [--out=path]                Generate a zero-dep static HTML site from stored briefs.
+                                          Defaults to ~/.fec-analyst/site.
+
 memory:
   recall [<entity>] [--kind=candidate|committee|donor|race] [--skill=...] [--cycle=YYYY] [--brief] [--format=md|json]
                                           Show stored briefs + annotations for an entity.
@@ -98,7 +108,6 @@ env (overrides the config file when set):
   FEC_ANALYST_DATA_DIR      override SQLite data dir
   ANTHROPIC_API_KEY         Anthropic key for narrative synthesis
 
-Remaining phase-2: watch CLI (scheduled briefs + diff detection), render-site (static HTML).
 `;
 
 async function main(argv: string[]): Promise<number> {
@@ -144,6 +153,10 @@ async function main(argv: string[]): Promise<number> {
       return runAskCli(rest);
     case "mcp":
       return runMcp();
+    case "watch":
+      return runWatchCli(rest);
+    case "render-site":
+      return runRenderSite(rest);
     default:
       process.stderr.write(`unknown command: ${command}\n\n${USAGE}`);
       return 2;
