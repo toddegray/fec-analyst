@@ -125,6 +125,12 @@ export class OpenFecClient {
   private readonly limiter: RateLimiter;
   private readonly baseUrl: string;
   private readonly cacheTtlMs: number | null;
+  /**
+   * Cooldown gate. When we see X-RateLimit-Remaining near zero, or a 429,
+   * we set this to the epoch-ms after which it's safe to fire again. Every
+   * call awaits this gate before acquiring its rate-limiter slot.
+   */
+  private cooldownUntil = 0;
 
   constructor(private readonly opts: OpenFecClientOptions) {
     this.limiter = new RateLimiter(opts.rateLimitRps);
@@ -135,6 +141,19 @@ export class OpenFecClient {
         : opts.cacheTtlSeconds === null
           ? null
           : opts.cacheTtlSeconds * 1000;
+  }
+
+  private async awaitCooldown(): Promise<void> {
+    const wait = this.cooldownUntil - Date.now();
+    if (wait > 0) {
+      await new Promise((r) => setTimeout(r, wait));
+    }
+  }
+
+  /** On 429 with no explicit reset header, back off 65s (one full minute window). */
+  private setCooldown(seconds: number): void {
+    const next = Date.now() + seconds * 1000;
+    if (next > this.cooldownUntil) this.cooldownUntil = next;
   }
 
   /**
@@ -158,33 +177,71 @@ export class OpenFecClient {
     }
 
     const url = `${this.baseUrl}${normalizedPath}?${qs}${qs ? "&" : ""}api_key=${encodeURIComponent(this.opts.apiKey)}`;
-    await this.limiter.acquire();
 
-    const res = await fetch(url, {
-      headers: {
-        accept: "application/json",
-        "user-agent": USER_AGENT,
-      },
-    });
-    const body = await res.json().catch(() => null);
+    // Retry loop for 429s: api.data.gov rate-limits at 60/min/key.
+    // On 429 we back off 65s (one full window) and try again, up to 3 total tries.
+    // Non-429 non-OK responses fail fast \u2014 those are real errors, not pacing issues.
+    const maxAttempts = 3;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      await this.awaitCooldown();
+      await this.limiter.acquire();
 
-    if (!res.ok) {
-      const hint =
-        res.status === 429
-          ? ` \u2014 rate limit. X-RateLimit-Remaining: ${res.headers.get("x-ratelimit-remaining") ?? "?"}, reset: ${res.headers.get("x-ratelimit-reset") ?? "?"}`
-          : res.status === 403
-            ? " \u2014 likely a bad or revoked API key"
-            : "";
-      throw new OpenFecError(
-        `OpenFEC ${res.status} on GET ${normalizedPath}${hint}`,
-        res.status,
-        url.replace(/api_key=[^&]+/, "api_key=<redacted>"),
+      const res = await fetch(url, {
+        headers: {
+          accept: "application/json",
+          "user-agent": USER_AGENT,
+        },
+      });
+      const body = await res.json().catch(() => null);
+
+      // Proactively honor remaining quota: if we see the bucket near empty,
+      // pre-arm the cooldown so the next caller blocks instead of adding load.
+      const remainingRaw = res.headers.get("x-ratelimit-remaining");
+      if (remainingRaw != null) {
+        const remaining = Number.parseInt(remainingRaw, 10);
+        if (Number.isFinite(remaining) && remaining <= 2) {
+          // Pause until the next window plausibly resets. 65s covers a 60s window
+          // with jitter. This keeps in-flight callers from blowing the quota.
+          this.setCooldown(65);
+        }
+      }
+
+      if (res.status === 429 && attempt < maxAttempts) {
+        const resetRaw = res.headers.get("x-ratelimit-reset") ?? res.headers.get("retry-after");
+        const resetSec = resetRaw ? Math.min(Number.parseInt(resetRaw, 10) || 65, 120) : 65;
+        this.setCooldown(resetSec);
+        continue;
+      }
+
+      if (!res.ok) {
+        const hint =
+          res.status === 429
+            ? ` \u2014 rate limit exhausted after ${attempt} attempts. X-RateLimit-Remaining: ${res.headers.get("x-ratelimit-remaining") ?? "?"}, reset: ${res.headers.get("x-ratelimit-reset") ?? "?"}`
+            : res.status === 403
+              ? " \u2014 likely a bad or revoked API key"
+              : "";
+        throw new OpenFecError(
+          `OpenFEC ${res.status} on GET ${normalizedPath}${hint}`,
+          res.status,
+          url.replace(/api_key=[^&]+/, "api_key=<redacted>"),
+          body,
+        );
+      }
+
+      await this.writeCache(cacheFile, {
+        fetched_at: new Date().toISOString(),
+        status: res.status,
         body,
-      );
+      });
+      return this.parse(schema, body, normalizedPath);
     }
-
-    await this.writeCache(cacheFile, { fetched_at: new Date().toISOString(), status: res.status, body });
-    return this.parse(schema, body, normalizedPath);
+    // Unreachable: the loop either returns on success or throws on final 429.
+    throw new OpenFecError(
+      `OpenFEC retries exhausted on GET ${normalizedPath}`,
+      429,
+      normalizedPath,
+      null,
+    );
   }
 
   private parse<T>(schema: ZodType<T>, body: unknown, path: string): T {

@@ -13,6 +13,10 @@ import { runCandidateCli } from "./cli/candidate.ts";
 import { runCommitteeCli } from "./cli/committee.ts";
 import { runDonorCli } from "./cli/donor.ts";
 import { runRecall } from "./cli/recall.ts";
+import { runDiffCli } from "./cli/diff.ts";
+import { runRaceCli } from "./cli/race.ts";
+import { runGeoCli } from "./cli/geo.ts";
+import { runAnnotate } from "./cli/annotate.ts";
 
 const USAGE = `fec-analyst \u2014 AI political intelligence analyst
 
@@ -37,12 +41,25 @@ skills:
   donor "<LASTNAME, FIRSTNAME>" [--employer=X] [--state=XX] [--cycles=YYYY,YYYY]
                                           Donor giving history across cycles: partisan split,
                                           top recipients, largest single contributions.
+  race --office=P|S|H --cycle=YYYY [--state=XX] [--district=NN] [--max=N]
+                                          Side-by-side finance comparison of every candidate
+                                          in a race. Neutrality-by-construction: alphabetical
+                                          ordering, mechanical headline, no ranking.
+  geo [<candidate name>] --cycle=YYYY [--committee-id=C00...] [--candidate-id=S...] [--home-state=XX]
+                                          Donor geography by zip + state for a committee or
+                                          candidate. Surfaces zip concentration and in/out-of-state.
+  diff <FEC-id-or-name> --kind=candidate|committee --from-cycle=YYYY --to-cycle=YYYY
+                                          Cycle-over-cycle diff of a stored entity. Auto-fetches
+                                          either side if missing, so the second run is free.
 
 memory:
-  recall [<entity>] [--kind=candidate|committee|donor] [--skill=...] [--cycle=YYYY] [--brief] [--format=md|json]
+  recall [<entity>] [--kind=candidate|committee|donor|race] [--skill=...] [--cycle=YYYY] [--brief] [--format=md|json]
                                           Show stored briefs + annotations for an entity.
                                           With no args, lists the 50 most recently-seen entities.
                                           --brief prints the latest brief markdown.
+  annotate <entity> "<note>" [--kind=...]
+                                          Attach a free-text note to an entity. Carried into
+                                          future recall output.
 
 env (overrides the config file when set):
   FEC_ANALYST_API_KEY       OpenFEC / api.data.gov key
@@ -51,7 +68,7 @@ env (overrides the config file when set):
   FEC_ANALYST_DATA_DIR      override SQLite data dir
   ANTHROPIC_API_KEY         Anthropic key for narrative synthesis
 
-More skills (industry, race, dark-money-trace, anomaly-scan, etc.) coming in v0.5+.
+More skills (industry, dark-money-trace, anomaly-scan, bundler-detection) coming in v0.5+.
 `;
 
 async function main(argv: string[]): Promise<number> {
@@ -77,6 +94,14 @@ async function main(argv: string[]): Promise<number> {
       return runDonorCli(rest);
     case "recall":
       return runRecall(rest);
+    case "diff":
+      return runDiffCli(rest);
+    case "race":
+      return runRaceCli(rest);
+    case "geo":
+      return runGeoCli(rest);
+    case "annotate":
+      return runAnnotate(rest);
     default:
       process.stderr.write(`unknown command: ${command}\n\n${USAGE}`);
       return 2;

@@ -37,11 +37,12 @@ const ConfigSchema = z.object({
   /** Directory where the SQLite file lives. */
   data_dir: z.string().min(1).optional(),
   /**
-   * Max OpenFEC requests per second. api.data.gov default is 1000/hour per key
-   * (~0.28/s); a cautious steady-state of 1/s stays under the ceiling while
-   * remaining usable. Burst traffic is governed by the client's own limiter.
+   * Max OpenFEC requests per second. api.data.gov returns
+   * `x-ratelimit-limit: 60` per minute, i.e. 1 rps exactly \u2014 no headroom.
+   * Default 0.8 rps (48/min) keeps a buffer for upstream latency variance
+   * without materially slowing pagination-heavy skills.
    */
-  openfec_rate_limit_rps: z.number().min(0.1).max(10).default(1),
+  openfec_rate_limit_rps: z.number().min(0.1).max(10).default(0.8),
   /**
    * Default election cycles to analyze when a skill doesn't specify. FEC
    * cycles are even years; entries are the cycle's ending year (e.g. 2024
@@ -149,7 +150,7 @@ export async function resolveConfig(): Promise<ResolvedConfig> {
     openfec_api_key: openfecKey,
     cache_dir: process.env.FEC_ANALYST_CACHE_DIR || fileConfig?.cache_dir || defaultCacheDir(),
     data_dir: process.env.FEC_ANALYST_DATA_DIR || fileConfig?.data_dir || defaultDataDir(),
-    openfec_rate_limit_rps: fileConfig?.openfec_rate_limit_rps ?? 1,
+    openfec_rate_limit_rps: fileConfig?.openfec_rate_limit_rps ?? 0.8,
     default_cycles: fileConfig?.default_cycles ?? [2024, 2022],
     watchlist: fileConfig?.watchlist ?? [],
     anthropic_api_key: fileConfig?.anthropic_api_key ?? null,

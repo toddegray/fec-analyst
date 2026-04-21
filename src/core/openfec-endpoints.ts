@@ -66,6 +66,8 @@ export async function searchCandidates(
     q?: string;
     candidate_id?: string[];
     cycle?: number[];
+    /** Restrict to candidates actually on the ballot in these years (stricter than cycle). */
+    election_year?: number[];
     office?: Array<"P" | "S" | "H">;
     state?: string[];
     per_page?: number;
@@ -79,6 +81,7 @@ export async function searchCandidates(
       q: query.q,
       candidate_id: query.candidate_id,
       cycle: query.cycle,
+      election_year: query.election_year,
       office: query.office,
       state: query.state,
       per_page: query.per_page ?? 20,
@@ -296,6 +299,35 @@ export async function getScheduleAByOccupation(
       sort: "-total",
     },
     paginated(ByOccupationSchema),
+  );
+  return body.results;
+}
+
+const ByZipSchema = z
+  .object({
+    committee_id: z.string().nullable().optional(),
+    cycle: z.number().nullable().optional(),
+    zip: z.string().nullable().optional(),
+    state: z.string().nullable().optional(),
+    total: z.number().nullable().optional(),
+    count: z.number().nullable().optional(),
+  })
+  .passthrough();
+export type ByZip = z.infer<typeof ByZipSchema>;
+
+export async function getScheduleAByZip(
+  client: OpenFecClient,
+  opts: { committee_id: string[]; cycle?: number; per_page?: number },
+): Promise<ByZip[]> {
+  const body = await client.get(
+    "/schedules/schedule_a/by_zip",
+    {
+      committee_id: opts.committee_id,
+      cycle: opts.cycle,
+      per_page: opts.per_page ?? 100,
+      sort: "-total",
+    },
+    paginated(ByZipSchema),
   );
   return body.results;
 }
