@@ -65,6 +65,6 @@ export async function runPing(_args: string[]): Promise<number> {
   console.log(`  rate remaining:  ${res.headers.get("x-ratelimit-remaining") ?? "?"} / ${res.headers.get("x-ratelimit-limit") ?? "?"}`);
   console.log(`  sample match:    candidates/search name=Smith \u2192 ${body?.pagination?.count ?? 0} total results`);
   console.log("");
-  console.log("You're set. Next: scaffold the candidate-brief skill (coming in v0.1).");
+  console.log("You're set. Try `fec-analyst candidate \"Jon Tester\" --cycle=2024`.");
   return 0;
 }
