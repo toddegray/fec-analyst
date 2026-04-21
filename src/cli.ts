@@ -10,6 +10,9 @@ import { runInit } from "./cli/init.ts";
 import { runShowConfig } from "./cli/show-config.ts";
 import { runPing } from "./cli/ping.ts";
 import { runCandidateCli } from "./cli/candidate.ts";
+import { runCommitteeCli } from "./cli/committee.ts";
+import { runDonorCli } from "./cli/donor.ts";
+import { runRecall } from "./cli/recall.ts";
 
 const USAGE = `fec-analyst \u2014 AI political intelligence analyst
 
@@ -27,6 +30,19 @@ skills:
                                           Full candidate finance brief: topline totals,
                                           donor size mix, geographic spread, top occupations
                                           / employers. Persists to entity memory.
+  committee "<name or C-id>" [--cycle=YYYY] [--committee-id=C00...] [--format=md|json] [--write=path]
+                                          Committee/PAC brief: topline totals, IE, donor mix,
+                                          disbursement purposes + recipients, affiliate-routing
+                                          flag for hybrid super PACs.
+  donor "<LASTNAME, FIRSTNAME>" [--employer=X] [--state=XX] [--cycles=YYYY,YYYY]
+                                          Donor giving history across cycles: partisan split,
+                                          top recipients, largest single contributions.
+
+memory:
+  recall [<entity>] [--kind=candidate|committee|donor] [--skill=...] [--cycle=YYYY] [--brief] [--format=md|json]
+                                          Show stored briefs + annotations for an entity.
+                                          With no args, lists the 50 most recently-seen entities.
+                                          --brief prints the latest brief markdown.
 
 env (overrides the config file when set):
   FEC_ANALYST_API_KEY       OpenFEC / api.data.gov key
@@ -35,7 +51,7 @@ env (overrides the config file when set):
   FEC_ANALYST_DATA_DIR      override SQLite data dir
   ANTHROPIC_API_KEY         Anthropic key for narrative synthesis
 
-More skills (committee, donor, industry, race, etc.) coming in v0.1.
+More skills (industry, race, dark-money-trace, anomaly-scan, etc.) coming in v0.5+.
 `;
 
 async function main(argv: string[]): Promise<number> {
@@ -55,6 +71,12 @@ async function main(argv: string[]): Promise<number> {
       return runPing(rest);
     case "candidate":
       return runCandidateCli(rest);
+    case "committee":
+      return runCommitteeCli(rest);
+    case "donor":
+      return runDonorCli(rest);
+    case "recall":
+      return runRecall(rest);
     default:
       process.stderr.write(`unknown command: ${command}\n\n${USAGE}`);
       return 2;
