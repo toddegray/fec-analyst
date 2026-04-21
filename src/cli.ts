@@ -21,6 +21,7 @@ import { runBundlerCli } from "./cli/bundler.ts";
 import { runAnomalyCli } from "./cli/anomaly.ts";
 import { runDarkmoneyCli } from "./cli/darkmoney.ts";
 import { runIndustryCli } from "./cli/industry.ts";
+import { runAskCli } from "./cli/ask.ts";
 
 const USAGE = `fec-analyst \u2014 AI political intelligence analyst
 
@@ -72,6 +73,15 @@ skills:
                                           cycles: partisan split, top recipients, top donors,
                                           monthly curve. Substring match on contributor_employer.
 
+natural language:
+  ask "<question>" [--verbose] [--max-iterations=N] [--stats]
+                                          Natural-language dispatch: Claude picks the right skill(s)
+                                          and composes a synthesis. Requires ANTHROPIC_API_KEY.
+
+mcp:
+  mcp                                     Start the fec-analyst MCP stdio server (wires every
+                                          skill into Claude Code / Desktop / Cursor).
+
 memory:
   recall [<entity>] [--kind=candidate|committee|donor|race] [--skill=...] [--cycle=YYYY] [--brief] [--format=md|json]
                                           Show stored briefs + annotations for an entity.
@@ -88,7 +98,7 @@ env (overrides the config file when set):
   FEC_ANALYST_DATA_DIR      override SQLite data dir
   ANTHROPIC_API_KEY         Anthropic key for narrative synthesis
 
-Next up: MCP server, ask orchestrator (NL \u2192 skill dispatch), watch CLI, render-site.
+Remaining phase-2: watch CLI (scheduled briefs + diff detection), render-site (static HTML).
 `;
 
 async function main(argv: string[]): Promise<number> {
@@ -130,10 +140,31 @@ async function main(argv: string[]): Promise<number> {
       return runDarkmoneyCli(rest);
     case "industry":
       return runIndustryCli(rest);
+    case "ask":
+      return runAskCli(rest);
+    case "mcp":
+      return runMcp();
     default:
       process.stderr.write(`unknown command: ${command}\n\n${USAGE}`);
       return 2;
   }
+}
+
+/**
+ * `fec-analyst mcp` \u2014 hand off to the MCP server entry point. Run as a
+ * child bun process so the server owns stdio directly and we don't mix
+ * module types.
+ */
+async function runMcp(): Promise<number> {
+  const { spawn } = await import("node:child_process");
+  const { fileURLToPath } = await import("node:url");
+  const { dirname: pathDirname, join: pathJoin } = await import("node:path");
+  const here = pathDirname(fileURLToPath(import.meta.url));
+  const entry = pathJoin(here, "mcp", "server.ts");
+  return await new Promise<number>((resolve) => {
+    const child = spawn("bun", ["run", entry], { stdio: "inherit" });
+    child.on("exit", (code) => resolve(code ?? 0));
+  });
 }
 
 main(process.argv)
