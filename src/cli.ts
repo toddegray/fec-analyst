@@ -17,6 +17,10 @@ import { runDiffCli } from "./cli/diff.ts";
 import { runRaceCli } from "./cli/race.ts";
 import { runGeoCli } from "./cli/geo.ts";
 import { runAnnotate } from "./cli/annotate.ts";
+import { runBundlerCli } from "./cli/bundler.ts";
+import { runAnomalyCli } from "./cli/anomaly.ts";
+import { runDarkmoneyCli } from "./cli/darkmoney.ts";
+import { runIndustryCli } from "./cli/industry.ts";
 
 const USAGE = `fec-analyst \u2014 AI political intelligence analyst
 
@@ -51,6 +55,22 @@ skills:
   diff <FEC-id-or-name> --kind=candidate|committee --from-cycle=YYYY --to-cycle=YYYY
                                           Cycle-over-cycle diff of a stored entity. Auto-fetches
                                           either side if missing, so the second run is free.
+  bundler [<candidate name>] [--candidate-id=S...] [--committee-id=C00...] --cycle=YYYY
+                                          Surface employer clusters matching the textbook bundler
+                                          pattern: \u226510 distinct donors, \u226550% at near-max, \u226550% of
+                                          money in a 14-day window. Ranks by heuristic score.
+  anomaly [<candidate name>] [--candidate-id=S...] [--committee-id=C00...] --cycle=YYYY [--home-state=XX]
+                                          Threshold-based concentration scorecard:
+                                          out-of-state share, max-out share, employer HHI,
+                                          top-employer share, top-occupation share, etc.
+  darkmoney <committee name or id> --cycle=YYYY [--max-txns=N]
+                                          For a super PAC, aggregates Schedule E IE by target
+                                          candidate with support/oppose direction, top ad vendors,
+                                          and monthly spend curve.
+  industry --employer="<keyword>" [--employer=...] [--state=XX] [--cycles=YYYY,YYYY]
+                                          Giving pattern for one or more employer keywords across
+                                          cycles: partisan split, top recipients, top donors,
+                                          monthly curve. Substring match on contributor_employer.
 
 memory:
   recall [<entity>] [--kind=candidate|committee|donor|race] [--skill=...] [--cycle=YYYY] [--brief] [--format=md|json]
@@ -68,7 +88,7 @@ env (overrides the config file when set):
   FEC_ANALYST_DATA_DIR      override SQLite data dir
   ANTHROPIC_API_KEY         Anthropic key for narrative synthesis
 
-More skills (industry, dark-money-trace, anomaly-scan, bundler-detection) coming in v0.5+.
+Next up: MCP server, ask orchestrator (NL \u2192 skill dispatch), watch CLI, render-site.
 `;
 
 async function main(argv: string[]): Promise<number> {
@@ -102,6 +122,14 @@ async function main(argv: string[]): Promise<number> {
       return runGeoCli(rest);
     case "annotate":
       return runAnnotate(rest);
+    case "bundler":
+      return runBundlerCli(rest);
+    case "anomaly":
+      return runAnomalyCli(rest);
+    case "darkmoney":
+      return runDarkmoneyCli(rest);
+    case "industry":
+      return runIndustryCli(rest);
     default:
       process.stderr.write(`unknown command: ${command}\n\n${USAGE}`);
       return 2;

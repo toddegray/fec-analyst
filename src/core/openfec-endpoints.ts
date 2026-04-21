@@ -603,9 +603,107 @@ const ScheduleAResponseSchema = z
   })
   .passthrough();
 
+// ---------------------------------------------------------------------------
+// /schedules/schedule_e \u2014 independent expenditures (IE) filed by the
+// spending committee. Used by dark-money-trace to attribute IE dollars to
+// individual candidate targets, with support/oppose direction.
+// ---------------------------------------------------------------------------
+
+const ScheduleEItemSchema = z
+  .object({
+    candidate_id: z.string().nullable().optional(),
+    candidate_name: z.string().nullable().optional(),
+    candidate_party: z.string().nullable().optional(),
+    candidate_office: z.string().nullable().optional(),
+    candidate_office_state: z.string().nullable().optional(),
+    candidate_office_district: z.string().nullable().optional(),
+    committee_id: z.string().nullable().optional(),
+    expenditure_amount: z.number().nullable().optional(),
+    expenditure_date: z.string().nullable().optional(),
+    dissemination_date: z.string().nullable().optional(),
+    support_oppose_indicator: z.string().nullable().optional(),  // "S" | "O"
+    payee_name: z.string().nullable().optional(),
+    payee_state: z.string().nullable().optional(),
+    memoed_subtotal: z.boolean().nullable().optional(),
+  })
+  .passthrough();
+export type ScheduleEItem = z.infer<typeof ScheduleEItemSchema>;
+
+export interface ScheduleEPage {
+  results: ScheduleEItem[];
+  total: number;
+  nextCursor: Record<string, string> | null;
+}
+
+const ScheduleEResponseSchema = z
+  .object({
+    pagination: z
+      .object({
+        count: z.number().nullable().optional(),
+        pages: z.number().nullable().optional(),
+        per_page: z.number().nullable().optional(),
+        last_indexes: z
+          .record(z.string(), z.union([z.string(), z.number(), z.null()]))
+          .nullable()
+          .optional(),
+      })
+      .passthrough()
+      .optional(),
+    results: z.array(ScheduleEItemSchema),
+  })
+  .passthrough();
+
+export async function searchScheduleE(
+  client: OpenFecClient,
+  opts: {
+    committee_id?: string[];
+    candidate_id?: string[];
+    cycle?: number;
+    support_oppose_indicator?: Array<"S" | "O">;
+    min_amount?: number;
+    per_page?: number;
+    cursor?: Record<string, string> | null;
+  },
+): Promise<ScheduleEPage> {
+  const cursorParams: Record<string, string | undefined> = {};
+  if (opts.cursor) {
+    for (const [k, v] of Object.entries(opts.cursor)) {
+      if (v != null) cursorParams[k] = String(v);
+    }
+  }
+  const body = await client.get(
+    "/schedules/schedule_e",
+    {
+      committee_id: opts.committee_id,
+      candidate_id: opts.candidate_id,
+      cycle: opts.cycle,
+      support_oppose_indicator: opts.support_oppose_indicator,
+      min_amount: opts.min_amount,
+      per_page: opts.per_page ?? 100,
+      sort: "-expenditure_amount",
+      ...cursorParams,
+    },
+    ScheduleEResponseSchema,
+  );
+  const nextCursorRaw = body.pagination?.last_indexes ?? null;
+  let nextCursor: Record<string, string> | null = null;
+  if (nextCursorRaw && Object.values(nextCursorRaw).some((v) => v != null)) {
+    nextCursor = {};
+    for (const [k, v] of Object.entries(nextCursorRaw)) {
+      if (v != null) nextCursor[k] = String(v);
+    }
+  }
+  return {
+    results: body.results,
+    total: body.pagination?.count ?? body.results.length,
+    nextCursor,
+  };
+}
+
 export async function searchScheduleA(
   client: OpenFecClient,
   opts: {
+    committee_id?: string[];
     contributor_name?: string;
     contributor_employer?: string;
     contributor_occupation?: string;
@@ -632,6 +730,7 @@ export async function searchScheduleA(
   const body = await client.get(
     "/schedules/schedule_a",
     {
+      committee_id: opts.committee_id,
       contributor_name: opts.contributor_name,
       contributor_employer: opts.contributor_employer,
       contributor_occupation: opts.contributor_occupation,
